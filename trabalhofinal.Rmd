@@ -1,0 +1,696 @@
+---
+title: "EDUCAÇÃO, RENDIMENTO E DESIGUALDADE: A ANÁLISE AOS 8 PRINCIPAIS MUNICÍPIOS DO GRANDE RIO"
+output:
+  flexdashboard::flex_dashboard:
+    self_contained: true
+    orientation: columns
+    vertical_layout: scroll
+---
+
+<style>
+/* Título grande na barra azul */
+.navbar-brand {
+  font-weight: bold !important;
+}
+
+/* Nomes das abas (Introdução, Estrutura, etc.) */
+.navbar-nav > li > a {
+  font-weight: bold !important;
+}
+
+/* Títulos das caixas do dashboard (os cinzentos) */
+.chart-title {
+  font-weight: bold !important;
+}
+</style>
+
+
+# 1. INTRODUÇÃO
+
+
+### INTRODUÇÃO
+Este trabalho, desenvolvido no âmbito da disciplina de Introdução ao R aplicado à Ciência de Dados, analisa as diferenças de desempenho escolar entre os oito municípios centrais da Região Metropolitana do Rio de Janeiro - o Grande Rio. 
+O objetivo do estudo passa por perceber de que forma o contexto socioeconómico, através da análise de variáveis de rendimento e desigualdade, pode ajudar a explicar variações nos resultados educacionais nas cidades em análise. A pesquisa foca-se nos seguintes municípios do estado: Rio de Janeiro, Niterói, São Gonçalo, Duque de Caxias, Nova Iguaçu, Belford Roxo, São João de Meriti e Mesquita. A escolha deve-se ao facto de estes serem os mais representativos do núcleo urbano e social da região. 
+
+
+# 2. ESTRUTURA
+
+
+### ESTRUTURA
+A estrutura do presente Dashboard foi pensada e organizada para cumprir diretamente os requisitos da disciplina. O trabalho começa pelos três gráficos principais, cada um com uma estrutura e propósito distintos. Segue-se o mapa interativo, que oferece uma leitura espacial e complementória aos gráficos anteriores. Por fim, a tabela dinâmica reúne todas as variáveis num único lugar e permite explorar os dados de forma mais detalhada. 
+Esta sequência (gráficos + mapa + tabela) garante uma análise completa, combinando comparação visual e escrita, análise temporal, representação espacial e consulta aprofundada dos valores.
+
+
+# 3. GLOSSÁRIO DE VARIÁVEIS
+
+
+### IDEB – ÍNDICE DE DESENVOLVIMENTO DA EDUCAÇÃO BÁSICA (2019, 2021 E 2023)
+Varia entre 0 e 10 e mede o desempenho escolar, combinando duas componentes: a proficiência dos alunos em Língua Portuguesa e Matemática, e a taxa de aprovação ao longo do ciclo. Neste trabalho, utilizamos os valores do 9.º ano, por serem mais estáveis e comparáveis entre municípios, já que refletem o final do ensino fundamental, quando as diferenças educacionais estão mais consolidadas. Os anos de 2019, 2021 e 2023 foram escolhidos por marcarem três momentos chave: o período pré-pandemia, o ano mais afetado pelo ensino remoto e o primeiro IDEB totalmente pós-pandemia.  
+
+FONTE: https://www.gov.br/inep/pt-br/areas-de-atuacao/pesquisas-estatisticas-e-indicadores/ideb  
+Ministério da Educação do GOV.BR (Instituto Nacional de Estudos e Pesquisas Educacionais Anísio Teixeira)
+
+
+### RENDA DOMICILIAR PER CAPITA (2023, REFERENTE AO CENSO 2022)
+Indica quanto, em média, cada pessoa recebe no município. É usada como indicador das condições socioeconómicas locais e é o dado mais recente disponível com cobertura para todos os municípios.
+
+FONTE: https://cidades.ibge.gov.br  
+IBGE – Cidades (GOV.BR)
+
+
+### ÍNDICE DE GINI (2010)
+Mede a desigualdade de renda dentro de cada município. Varia entre 0 (mais igualitário) e 1 (mais desigual). Apesar de ser um dado de 2010, é o último disponível a nível municipal e funciona como uma medida estrutural da desigualdade local. Não varia muito ao longo do tempo.
+
+FONTE: https://cidades.ibge.gov.br  
+IBGE – Cidades (GOV.BR)
+
+
+### POPULAÇÃO RESIDENTE (2023, REFERENTE AO CENSO 2022)
+Mostra o tamanho da população de cada município. É essencial para interpretar escala, distribuição e peso demográfico dentro da região metropolitana.
+
+FONTE: https://cidades.ibge.gov.br  
+IBGE – Cidades (GOV.BR)
+
+
+# 4. NOTA DE TRANSPARÊNCIA
+
+Column {data-width=500000}
+-------------------------------------
+
+
+### NOTA DE TRANSPARÊNCIA
+Este trabalho foi elaborado a partir dos conteúdos estudados na disciplina e do código fornecido nas aulas práticas, incluindo os exemplos de gráficos, mapas e tabelas dinâmicas. Sempre que necessário, recorreu-se também ao apoio de inteligência artificial para esclarecer dúvidas, ajustar detalhes técnicos e melhorar a organização do código. Todo o uso destas ferramentas foi feito de forma complementar e responsável, garantindo transparência e rigor no desenvolvimento do projeto.
+
+
+```{r setup, include=FALSE}
+
+# Carregar pacotes necessários para todo o trabalho
+library(readxl)
+library(ggplot2)
+library(ggrepel)
+library(dplyr)
+library(tidyr)
+library(leaflet)
+library(geobr)
+library(sf)
+library(DT)
+library(RColorBrewer)
+
+# Importar base de dados final
+dados <- read_excel("BASE DE DADOS.xlsx")
+
+# Ajustar nomes das colunas da base de dados
+dados <- dados %>%
+  rename(
+    MUNICIPIO = "MUNICÍPIO",
+    REGIAO_RM = "REGIÃO_RM"
+  )
+
+# Criar coluna com faixas populacionais (recurso a IA - ChatGPT)
+dados <- dados |>
+  mutate(
+    COD_IBGE = as.numeric(COD_IBGE),
+    FAIXA_POP = case_when(
+      POP_2023_REF_CENSO2022 < 500000 ~ "< 500 mil",
+      POP_2023_REF_CENSO2022 >= 500000 & POP_2023_REF_CENSO2022 < 1500000 ~ "500 mil – 1,5 milhão",
+      POP_2023_REF_CENSO2022 >= 1500000 ~ "≥ 1,5 milhão"
+    )
+  )
+
+# Ordenar faixas populacionais para aparecerem na ordem correta nos gráficos
+dados$FAIXA_POP <- factor(
+  dados$FAIXA_POP,
+  levels = c("< 500 mil", "500 mil – 1,5 milhão", "≥ 1,5 milhão")
+)
+
+```
+
+Column {data-width=900}
+-------------------------------------
+
+
+# 5. GRÁFICO 1
+
+
+### IDEB (2023) VS RENDA DOMICILIAR PER CAPITA NOS 8 MUNICÍPIOS
+O seguinte gráfico mostra a relação entre o IDEB 2023 e a Renda Domiciliar per Capita nos municípios analisados. O objetivo é perceber se existe algum padrão claro entre condições socioeconómicas e desempenho escolar, observando como os municípios se distribuem no espaço renda–educação, e se as sub-regiões apresentam perfis distintos. O tamanho dos pontos representa a população de cada município, permitindo ver como escala demográfica, rendimento e resultados educacionais se combinam.
+
+
+### GRÁFICO 1
+```{r grafico1, message=FALSE, warning=FALSE, fig.width=7, fig.height=6}
+
+# Gráfico que relaciona Renda Domiciliar per Capita com o IDEB 2023
+ggplot(
+  dados,
+  aes(
+    x = RENDA_PC_2023_REF_CENSO2022,
+    y = IDEB_9_2023,
+    fill = REGIAO_RM,      # cor por sub-região
+    size = FAIXA_POP       # tamanho por faixa populacional
+  )
+) +
+  # Pontos principais do gráfico
+  geom_point(
+    alpha = 0.95,
+    shape = 21,
+    color = "black",
+    stroke = 1.2
+  ) +
+
+  # Nomes dos 8 municípios em análise (recurso a IA - ChatGPT)
+  geom_text_repel(
+    aes(label = MUNICIPIO),
+    show.legend = FALSE,
+    size = 4.5,
+    force = 2,
+    force_pull = 1,
+    max.overlaps = 20,
+    box.padding = 0.7,
+    point.padding = 0.4
+  ) +
+
+  # Legenda das sub-regiões
+  guides(
+    fill = guide_legend(override.aes = list(size = 6))
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Núcleo" = "#1f77b4",
+      "Leste"  = "#2ca02c",
+      "Baixada"= "#ff7f0e"
+    ),
+    name = "Sub-Região"
+  ) +
+
+  # Títulos e eixos
+  labs(
+    title = "IDEB vs RENDA DOMICILIAR PER CAPITA",
+    subtitle = "A situação nos 8 principais municípios do Grande Rio.",
+    x = "Renda Domiciliar per Capita (R$)",
+    y = "IDEB (2023)",
+    size = "População"
+  ) +
+
+  # Limites dos eixos para melhor leitura
+  scale_x_continuous(
+    limits = c(800, 3600),
+    breaks = seq(800, 3600, by = 500)
+  ) +
+  scale_y_continuous(
+    limits = c(3.6, 5.3),
+    breaks = seq(3.6, 5.3, by = 0.2)
+  ) +
+
+  # Aparência geral do gráfico (recurso a IA - ChatGPT)
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(face = "italic"),
+    legend.title = element_text(face = "bold"),
+    panel.border = element_rect(color = "black", fill = NA, linewidth = 0.7)
+  ) +
+
+  # Ajuste final da legenda (recurso a IA - ChatGPT)
+  guides(
+    fill = guide_legend(override.aes = list(size = 4))
+  )
+
+```
+
+
+### ANÁLISE
+O gráfico mostra que municípios com menor Renda per Capita — como Belford Roxo (R$ 915,03), São João de Meriti (R$ 1 042,94) e Duque de Caxias (R$ 1 100,31) — concentram os IDEB mais baixos (3,7 e 4,2), enquanto o Rio de Janeiro, com renda mais elevada (R$ 2 515,32), regista o melhor desempenho (5,2), indicando uma tendência geral de associação entre rendimento e resultados escolares. No entanto, Niterói foge parcialmente a essa tendência: apesar de ter a maior renda per capita (R$ 3 577,32), apresenta um IDEB apenas mediano (3,9), o que sugere que fatores internos — como desigualdades dentro do próprio município (IDH bastante elevado) e diferenças entre escolas — também influenciam o desempenho.
+
+
+# 6. GRÁFICO 2
+
+
+### EVOLUÇÃO DO IDEB ENTRE 2019 E 2023 NOS 8 MUNICÍPIOS
+O segundo gráfico acompanha a evolução do IDEB entre 2019, 2021 e 2023 para cada um dos municípios. Pretende-se visualizar como cada cidade atravessou o período pré-pandemia, o auge das interrupções escolares e a fase de recuperação posterior. A comparação das trajetórias ajuda a identificar municípios que recuperaram rapidamente, assim como aqueles onde o desempenho ainda não voltou ao nível anterior.
+
+
+### GRÁFICO 2
+```{r grafico2, message=FALSE, warning=FALSE, fig.width=7, fig.height=6}
+
+# Organizar os dados para haver um IDEB por linha
+ideb_long <- dados %>%
+  select(MUNICIPIO, REGIAO_RM, IDEB_9_2019, IDEB_9_2021, IDEB_9_2023) %>%
+  pivot_longer(
+    cols = starts_with("IDEB_9_"),
+    names_to = "ano",
+    values_to = "IDEB"
+  ) %>%
+  mutate(
+    ano = case_when(
+      ano == "IDEB_9_2019" ~ "2019",
+      ano == "IDEB_9_2021" ~ "2021",
+      ano == "IDEB_9_2023" ~ "2023"
+    ),
+    ano = factor(ano, levels = c("2019", "2021", "2023"))
+  )
+
+# Guardar valores para colocar textos no ponto final (recurso a IA - ChatGPT)
+labels_2023 <- ideb_long %>% filter(ano == "2023")
+
+# Gráfico da evolução do IDEB ao longo dos anos
+ggplot(
+  ideb_long,
+  aes(
+    x = ano,
+    y = IDEB,
+    group = MUNICIPIO,
+    color = REGIAO_RM    
+  )
+) +
+  geom_line(linewidth = 1) +      
+  geom_point(
+    aes(fill = REGIAO_RM),
+    shape = 21,
+    size = 5,
+    color = "black",
+    stroke = 1.2
+  ) +
+
+  # Nomes dos municípios no valor do IDEB 2023 (recurso a IA - ChatGPT)
+  ggrepel::geom_text_repel(
+    data = labels_2023,
+    aes(label = MUNICIPIO),
+    show.legend = FALSE,
+    direction = "y",
+    hjust = 0,
+    nudge_x = 0.45,
+    force = 3,
+    size = 3.1,
+    color = "black",
+    max.overlaps = Inf,
+    box.padding = 0.6,
+    point.padding = 0.4
+  ) +
+
+  # Cores das sub-regiões
+  scale_color_manual(
+    values = c(
+      "Baixada" = "#ff7f0e",
+      "Leste"   = "#2ca02c",
+      "Núcleo"  = "#1f77b4"
+    ),
+    name = "Sub-Região"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Baixada" = "#ff7f0e",
+      "Leste"   = "#2ca02c",
+      "Núcleo"  = "#1f77b4"
+    ),
+    guide = "none"
+  ) +
+
+  # Limites do eixo Y (recurso a IA - ChatGP)
+  scale_y_continuous(
+    limits = c(3.5, 5.4),
+    breaks = seq(3.5, 5.4, 0.3)
+  ) +
+
+  # Títulos do gráfico
+  labs(
+    title = "EVOLUÇÃO DO IDEB – 2019, 2021 e 2023",
+    subtitle = "Pandemia e recuperação nos 8 municípios.",
+    x = "Ano",
+    y = "IDEB"
+  ) +
+
+  # Tema visual
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(face = "italic"),
+    legend.title = element_text(face = "bold"),
+    panel.border = element_rect(color = "black", fill = NA, linewidth = 0.7)
+  )
+
+```
+
+
+### ANÁLISE
+O gráfico mostra que 2021 foi um ano de subida para quase todos os municípios, com aumentos relevantes em Niterói, Nova Iguaçu, São Gonçalo e São João de Meriti. Esta evolução pode estar ligada à metodologia do IDEB naquele ano, e a um período em que as taxas de aprovação aumentaram, impulsionando o indicador. Já em 2023, as trajetórias divergiram: municípios como o Rio de Janeiro mantiveram bom desempenho, enquanto outros — sobretudo Niterói e Mesquita — registaram quedas acentuadas. Esses resultados podem refletir maior rigor nas avaliações após a pandemia, redução das taxas de aprovação e diferenças na capacidade de recuperação das redes municipais, mostrando que o impacto final da pandemia não foi imediato, mas sim mais visível quando o IDEB voltou ao seu formato normal.
+
+
+# 7. GRÁFICO 3
+
+
+### RANKING DO IDEB EM 2023 NOS 8 MUNICÍPIOS
+O presente gráfico apresenta o ranking dos municípios com base no IDEB 2023, permitindo uma comparação direta e imediata entre eles. A visualização destaca quais cidades têm melhor desempenho escolar e quais apresentam resultados abaixo dos restantes, organizando a informação de forma simples e clara. As cores indicam a sub-região de cada município, facilitando também a leitura territorial do ranking.
+
+
+### GRÁFICO 3
+```{r grafico3, message=FALSE, warning=FALSE, fig.width=7, fig.height=6}
+
+# Ordenar municípios pelo IDEB 2023
+dados_rank <- dados %>%
+  arrange(desc(IDEB_9_2023)) %>%
+  mutate(MUNICIPIO_F = factor(MUNICIPIO, levels = rev(MUNICIPIO)))
+
+# Gráfico de barras em estilo de ranking
+ggplot(
+  dados_rank,
+  aes(
+    x = MUNICIPIO_F,
+    y = IDEB_9_2023,
+    fill = REGIAO_RM
+  )
+) +
+  geom_col(color = "black") +   # Barras principais
+  geom_text(
+    aes(label = round(IDEB_9_2023, 1)),  # Valores nas barras
+    hjust = -0.15,        # (recurso a IA - ChatGPT)
+    size = 4,
+    fontface = "bold",
+    color = "black"
+  ) +
+  coord_flip() +  # Vira o gráfico
+  scale_fill_manual(
+    values = c(
+      "Baixada" = "#ff7f0e",
+      "Leste"   = "#2ca02c",
+      "Núcleo"  = "#1f77b4"
+    ),
+    name = "Sub-Região"
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.2))) + # (recurso a IA - ChatGPT)
+  labs(
+    title = "RANKING DO IDEB EM 2023",
+    subtitle = "Municípios centrais do Grande Rio.",
+    x = "Município",
+    y = "IDEB 2023"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    plot.subtitle = element_text(face = "italic"),
+    legend.title = element_text(face = "bold"),
+    panel.border = element_rect(color = "black", fill = NA, linewidth = 0.7)
+  )
+
+```
+
+
+### ANÁLISE
+O ranking do IDEB 2023 mostra o Rio de Janeiro claramente destacado na liderança, com 5,2, posicionando-se acima de todos os outros municípios com alguma vantagem. Em seguida, surgem São João de Meriti (4,2) e Nova Iguaçu (4,1), que formam um pequeno grupo intermediário com desempenho moderado. Logo abaixo, aparece um bloco de municípios com resultados praticamente idênticos — Niterói, São Gonçalo, Belford Roxo e Mesquita (todos com 3,9) — revelando um nível de desempenho muito semelhante, apesar de perfis socioeconómicos diferentes. Na última posição, encontra-se Duque de Caxias, com 3,7, ligeiramente abaixo dos restantes. O ranking destaca duas coisas: a vantagem consistente do Rio e a grande proximidade entre quase todos os outros municípios, sugerindo que a maioria opera dentro de um mesmo patamar de desempenho educacional.
+
+
+# 8. MAPA INTERATIVO
+
+
+### IDEB 2023 E OUTROS DADOS NOS 8 MUNICÍPIOS
+O mapa apresentado mostra a distribuição espacial dos municípios e permite explorar o IDEB 2023 em conjunto com outros indicadores em utilização, nomeadamente relacionados a rendimento, desigualdade e educação. A intenção é complementar a análise gráfica com uma leitura territorial, evidenciando como os resultados escolares se distribuem pelo Grande Rio e como as características de cada município se relacionam com a sua localização geográfica. Os pop-ups foram criadas para, de forma rápida, toda a informação municipal poder ser consultada.
+
+
+### MAPA
+```{r mapa, message=FALSE, warning=FALSE}
+
+# Carregar shapefile (mapa) dos municípios do RJ
+mapa_mun <- geobr::read_municipality(
+  code_muni = 33,
+  year = 2022
+)
+
+# Juntar mapa com os dados e ajustar escala
+mapa_dados <- mapa_mun %>%
+  inner_join(dados, by = c("code_muni" = "COD_IBGE")) %>%
+  sf::st_transform(4326)
+
+# Calcular coordenadas para colocar rótulos corretos
+centros <- sf::st_centroid(mapa_dados)
+coords  <- sf::st_coordinates(centros)
+mapa_dados$lon <- coords[, "X"]
+mapa_dados$lat <- coords[, "Y"]
+
+# Paleta usada no mapa (recurso a IA - ChatGPT)
+pal_ideb <- colorNumeric(
+  palette  = "RdYlGn",
+  domain   = mapa_dados$IDEB_9_2023,
+  na.color = "#f0f0f0"
+)
+
+# Texto dos pop-ups (recurso a IA - ChatGPT)
+popup_txt <- paste0(
+  "<b style='font-size:14px;'>", mapa_dados$MUNICIPIO, "</b><br/><br/>",
+  "<b>Sub-região:</b> ", mapa_dados$REGIAO_RM, "<br/>",
+  "<b>IDEB 2019:</b> ", round(mapa_dados$IDEB_9_2019, 1), "<br/>",
+  "<b>IDEB 2021:</b> ", round(mapa_dados$IDEB_9_2021, 1), "<br/>",
+  "<b>IDEB 2023:</b> ", round(mapa_dados$IDEB_9_2023, 1), "<br/>",
+  "<b>Renda per capita (R$):</b> ",
+    format(round(mapa_dados$RENDA_PC_2023_REF_CENSO2022, 0),
+           big.mark = ".", decimal.mark = ","), "<br/>",
+  "<b>Gini 2010:</b> ", round(mapa_dados$GINI_2010, 3), "<br/>",
+  "<b>População:</b> ",
+    format(round(mapa_dados$POP_2023_REF_CENSO2022, 0),
+           big.mark = ".", decimal.mark = ",")
+)
+
+# Criar mapa interativo
+leaflet(mapa_dados) %>%
+  addProviderTiles(providers$CartoDB.Positron) %>%   # Fundo do mapa
+  addPolygons(
+    fillColor   = ~pal_ideb(IDEB_9_2023),            # Cor por IDEB
+    color       = "black",
+    weight      = 2,
+    opacity     = 1,
+    fillOpacity = 1,
+    label       = ~MUNICIPIO,
+    popup       = popup_txt,
+    highlightOptions = highlightOptions(     # (recurso a IA - ChatGPT)
+      weight = 2,
+      color = "black",
+      fillOpacity = 1,
+      bringToFront = TRUE
+    )
+  ) %>%
+  addLabelOnlyMarkers(                   # Rótulos por cima dos municípios (recurso a IA - ChatGPT)
+    lng = ~lon,
+    lat = ~lat,
+    label = ~MUNICIPIO,
+    labelOptions = labelOptions(
+      noHide = TRUE,
+      direction = "auto",
+      textsize = "12px",
+      style = list(
+        "font-weight" = "bold",
+        "color"       = "black",
+        "text-shadow" = "1px 1px #FFFFFF"
+      )
+    )
+  ) %>%
+  addLegend(                                        # Legenda do IDEB
+    position = "bottomright",
+    pal      = pal_ideb,
+    values   = ~IDEB_9_2023,
+    title    = "IDEB 2023 (9º ano)",
+    labFormat = labelFormat(),
+    opacity  = 1
+  )
+
+```
+
+
+### ANÁLISE
+O mapa mostra que o desempenho escolar no Grande Rio segue um padrão territorial evidente: o Rio de Janeiro forma um núcleo isolado de alto desempenho (5,2), enquanto a Baixada Fluminense aparece como um bloco contínuo de municípios com IDEB mais baixo. A zona Leste (Niterói e São Gonçalo) aproxima-se mais do padrão da Baixada do que do Rio, revelando que a geografia não explica sozinha as diferenças. O destaque do município do Rio pode estar ligado à maior capacidade de investimento público, à dimensão e diversidade da rede municipal, e à existência de programas educacionais mais estruturados, fatores que não estão presentes com a mesma intensidade nos municípios circundantes. No conjunto, o mapa reforça que as desigualdades educacionais na região têm uma forte marca territorial.
+
+
+# 9. TABELA DINÂMICA
+
+
+### PERFIL MUNICIPAL - EDUCAÇÃO, RENDA E DESIGUALDADE NOS 8 MUNICÍPIOS
+A tabela que se observa reúne, num único lugar, todos os indicadores usados neste Dashboard, permitindo uma comparação detalhada entre os municípios. O objetivo é oferecer uma visão mais completa dos dados, com destaque automático dos valores mais altos e mais baixos, além de filtros e funcionalidades interativas. É a secção que permite explorar cada variável individualmente e confirmar os padrões observados nos gráficos e nos mapas apresentados anteriormente.
+
+
+### TABELA
+```{r tabela_municipios, message=FALSE, warning=FALSE}
+
+# Selecionar variáveis que entram na tabela dinâmica
+dados_dt <- dados %>%
+  dplyr::select(
+    MUNICIPIO, REGIAO_RM,
+    IDEB_9_2019, IDEB_9_2021, IDEB_9_2023,
+    RENDA_PC_2023_REF_CENSO2022, GINI_2010,
+    POP_2023_REF_CENSO2022
+  )
+
+# Quebras e cores para a escala do IDEB 2023
+brks_ideb23 <- pretty(range(dados_dt$IDEB_9_2023, na.rm = TRUE), n = 5)
+cols_ideb23 <- brewer.pal(length(brks_ideb23) + 1, "RdYlGn")
+
+dados_dt %>%
+  
+  # Criação da tabela dinâmica (recurso a IA - ChatGPT)
+  datatable(
+    colnames = c(
+      "Município","Sub-região","IDEB 2019","IDEB 2021","IDEB 2023",
+      "Renda per capita (R$)","Gini","População"
+    ),
+    rownames = FALSE,
+    class = "display stripe hover cell-border compact",
+    caption = htmltools::tags$caption(
+      style = "caption-side: top; text-align:left; font-size:16px; font-weight:bold;
+               margin-bottom:15px; font-family:'Helvetica Neue', Helvetica, Arial, sans-serif;",
+      "Indicadores Socioeconómicos e Educacionais – Grande Rio"
+    ),
+    width = "100%",
+    options = list(
+      pageLength = 8,
+      dom = "Bfrtip",
+      autoWidth = FALSE,
+      scrollX = TRUE,
+      buttons = c("copy","excel","pdf","print"),
+      language = list(
+        url = "//cdn.datatables.net/plug-ins/1.10.11/i18n/Portuguese-Brasil.json"
+      ),
+      columnDefs = list(
+        list(className = "dt-center", targets = 2:7),
+        list(width = "150px", targets = 0)
+      ),
+      initComplete = DT::JS(
+        
+        # Estilo do cabeçalho e da primeira coluna (recurso a IA - ChatGPT)
+        "function(s,j){
+           var a=this.api();
+           $(a.table().header()).css({
+             'background-color':'#2c3e50',
+             'color':'white',
+             'font-weight':'bold',
+             'font-family':'Helvetica Neue, Helvetica, Arial, sans-serif'
+           });
+           a.cells(null,0).every(function(){
+             $(this.node()).css({
+               'font-weight':'bold',
+               'font-family':'Helvetica Neue, Helvetica, Arial, sans-serif'
+             });
+           });
+           $(a.table().body()).css({
+             'font-family':'Helvetica Neue, Helvetica, Arial, sans-serif'
+           });
+         }"
+      )
+    )
+  ) %>%
+  
+  # Destaque do maior e menor IDEB 2019 (recurso a IA - ChatGPT)
+  formatStyle(
+    "IDEB_9_2019",
+    fontWeight = styleEqual(
+      c(max(dados_dt$IDEB_9_2019, na.rm = TRUE),
+        min(dados_dt$IDEB_9_2019, na.rm = TRUE)),
+      c("bold","bold")
+    ),
+    color = styleEqual(
+      c(max(dados_dt$IDEB_9_2019, na.rm = TRUE),
+        min(dados_dt$IDEB_9_2019, na.rm = TRUE)),
+      c("green","red")
+    )
+  ) %>%
+  
+  # Destaque do maior e menor IDEB 2021
+  formatStyle(
+    "IDEB_9_2021",
+    fontWeight = styleEqual(
+      c(max(dados_dt$IDEB_9_2021, na.rm = TRUE),
+        min(dados_dt$IDEB_9_2021, na.rm = TRUE)),
+      c("bold","bold")
+    ),
+    color = styleEqual(
+      c(max(dados_dt$IDEB_9_2021, na.rm = TRUE),
+        min(dados_dt$IDEB_9_2021, na.rm = TRUE)),
+      c("green","red")
+    )
+  ) %>%
+  
+  # Destaque do menor e maior Gini
+  formatStyle(
+    "GINI_2010",
+    fontWeight = styleEqual(
+      c(min(dados_dt$GINI_2010, na.rm = TRUE),
+        max(dados_dt$GINI_2010, na.rm = TRUE)),
+      c("bold","bold")
+    ),
+    color = styleEqual(
+      c(min(dados_dt$GINI_2010, na.rm = TRUE),
+        max(dados_dt$GINI_2010, na.rm = TRUE)),
+      c("green","red")
+    )
+  ) %>%
+  
+  # Destaque da menor e maior Renda per Capita
+  formatStyle(
+    "RENDA_PC_2023_REF_CENSO2022",
+    fontWeight = styleEqual(
+      c(max(dados_dt$RENDA_PC_2023_REF_CENSO2022, na.rm = TRUE),
+        min(dados_dt$RENDA_PC_2023_REF_CENSO2022, na.rm = TRUE)),
+      c("bold","bold")
+    ),
+    color = styleEqual(
+      c(max(dados_dt$RENDA_PC_2023_REF_CENSO2022, na.rm = TRUE),
+        min(dados_dt$RENDA_PC_2023_REF_CENSO2022, na.rm = TRUE)),
+      c("green","red")
+    )
+  ) %>%
+  
+  # IDEB 2023 com cor de fundo pela paleta
+  formatStyle(
+    "IDEB_9_2023",
+    fontWeight = "bold",
+    backgroundColor = styleInterval(brks_ideb23, cols_ideb23)
+  ) %>%
+  
+  # Formatação dos números (recurso a IA - ChatGPT)
+  formatRound(
+    c("IDEB_9_2019","IDEB_9_2021","IDEB_9_2023"),
+    digits = 1
+  ) %>%
+  formatCurrency(
+    "RENDA_PC_2023_REF_CENSO2022",
+    currency = "R$ ",
+    mark = ".",
+    dec = ",",
+    digits = 0
+  ) %>%
+  formatCurrency(
+    "POP_2023_REF_CENSO2022",
+    currency = "",
+    mark = ".",
+    dec = ",",
+    digits = 0
+  ) %>%
+  formatRound("GINI_2010", digits = 3)
+
+```
+
+
+### ANÁLISE
+A tabela, ao juntar todos os indicadores num único lugar, deixa claro que os municípios do Grande Rio seguem combinações muito diferentes de condições socioeconómicas e resultados educacionais. Observa-se, por exemplo, que municípios altamente populosos, como São Gonçalo (896 mil), têm o mesmo IDEB que municípios muito menores, como Mesquita ou Belford Roxo (ambos com 3,9), mostrando que o tamanho da rede escolar não determina o desempenho escolar. Também se nota que rendas, IDH´s e população semelhantes — como as de Caxias e Nova Iguaçu — podem resultar em IDEB distintos (3,7 vs. 4,1), sugerindo diferenças importantes na gestão interna. A tabela revela, ainda, que a desigualdade não tem relação linear com o IDEB: Niterói, com o maior Gini (0,837), apresenta apenas um resultado mediano de IDEB (3,9), enquanto Belford Roxo, com o menor Gini (0,684), também não se destaca (tem, na verdade, o mesmo valor que Niterói). Em conjunto, os dados mostram que cada município combina, de forma própria, fatores como renda, desigualdade e população, e que nenhuma variável isolada explica por completo as diferenças no desempenho educacional entre eles.
+
+
+# 10. CONCLUSÃO
+
+
+### CONCLUSÃO
+A análise mostra que o desempenho escolar no Grande Rio é desigual e não pode ser explicado por um único fator socioeconómico. O Rio de Janeiro destaca-se como o único município com IDEB claramente superior, enquanto quase todos os restantes apresentam valores muito próximos entre si, mesmo com perfis de renda, população e desigualdade bastante diferentes. Ao longo do tempo, 2021 marcou uma melhoria generalizada, mas 2023 revelou trajetórias distintas, com algumas redes a manterem resultados estáveis, e outras, como Niterói e Mesquita, a registarem recuos relevantes. O mapa confirma um padrão territorial evidente que é composto por um núcleo isolado de bom desempenho (o município do Rio de Janeiro) e rodeado de municípios com resultados mais baixos, especialmente na Baixada. A tabela reforça, ainda, que rendas semelhantes podem produzir IDEB´s diferentes e que municípios muito distintos convergem para valores parecidos, mostrando que o desempenho educacional depende, em grande parte, das dinâmicas internas de cada rede municipal e da forma como os territórios enfrentam os seus desafios específicos.
+
+
+# 11. IDENTIFICAÇÃO
+
+
+### TRABALHO REALIZADO POR:
+João Fialho Henriques
+
+
+### DISCIPLINA:
+Introdução ao R aplicado à Ciência de Dados
+
+
+### PROFESSOR:
+Diogo Tavares Robaina
+
+
+### DATA:
+Rio de Janeiro, 1 de dezembro de 2025
+
